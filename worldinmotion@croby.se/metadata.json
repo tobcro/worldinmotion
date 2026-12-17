@@ -1,0 +1,18 @@
+{
+  "uuid": "worldinmotion@croby.se",
+  "name": "World in Motion",
+  "description": "An animated wallpaper: a line-drawn Earth turned toward where you are, with the real-time day/night shadow of the sun.",
+  "shell-version": [
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.worldinmotion",
+  "version-name": "1.0",
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ]
+}

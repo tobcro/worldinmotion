@@ -1,0 +1,6 @@
+# Built files
+*.shell-extension.zip
+worldinmotion@croby.se/schemas/gschemas.compiled
+
+# Before/after comparison images from development
+*-before-after.png

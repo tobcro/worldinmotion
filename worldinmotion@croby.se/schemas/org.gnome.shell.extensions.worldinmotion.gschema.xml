@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.worldinmotion" path="/org/gnome/shell/extensions/worldinmotion/">
+
+    <!-- Location -->
+    <key name="location-mode" type="s">
+      <choices><choice value="auto"/><choice value="manual"/></choices>
+      <default>'auto'</default>
+      <summary>How to find the location to face</summary>
+      <description>"auto" uses the city chosen in GNOME Weather, or the system time zone if there is none; "manual" uses latitude/longitude below.</description>
+    </key>
+    <key name="latitude" type="d">
+      <range min="-90" max="90"/>
+      <default>0</default>
+      <summary>Manual latitude (degrees north)</summary>
+    </key>
+    <key name="longitude" type="d">
+      <range min="-180" max="180"/>
+      <default>0</default>
+      <summary>Manual longitude (degrees east)</summary>
+    </key>
+
+    <!-- Appearance -->
+    <key name="background-color" type="s">
+      <default>'#070b14'</default>
+      <summary>Background colour</summary>
+    </key>
+    <key name="line-color" type="s">
+      <default>'#8fd0ff'</default>
+      <summary>Line colour</summary>
+    </key>
+    <key name="accent-color" type="s">
+      <default>'#ffb04a'</default>
+      <summary>Location marker colour</summary>
+    </key>
+    <key name="globe-scale" type="d">
+      <range min="0.2" max="0.98"/>
+      <default>0.62</default>
+      <summary>Globe diameter as a fraction of the screen's shorter side</summary>
+    </key>
+    <key name="line-spacing" type="d">
+      <range min="0.5" max="10"/>
+      <default>1.5</default>
+      <summary>Degrees of latitude between the lines that fill the land</summary>
+    </key>
+    <key name="shadow-strength" type="d">
+      <range min="0" max="0.95"/>
+      <default>0.5</default>
+      <summary>How dark the night side is</summary>
+    </key>
+    <key name="show-land-lines" type="b">
+      <default>false</default>
+      <summary>Fill the land with lines</summary>
+      <description>When off, continents are drawn as coastline outlines only.</description>
+    </key>
+    <key name="show-graticule" type="b">
+      <default>true</default>
+      <summary>Show latitude/longitude grid</summary>
+    </key>
+    <key name="show-stars" type="b">
+      <default>true</default>
+      <summary>Show stars</summary>
+    </key>
+    <key name="show-marker" type="b">
+      <default>true</default>
+      <summary>Show the pulsing location marker</summary>
+    </key>
+
+    <!-- Info widget -->
+    <key name="info-position" type="s">
+      <choices><choice value="off"/><choice value="above"/><choice value="below"/></choices>
+      <default>'below'</default>
+      <summary>Where to show the clock and info widget</summary>
+    </key>
+    <key name="info-show-weather" type="b">
+      <default>true</default>
+      <summary>Show the current weather (needs GNOME Weather with a location)</summary>
+    </key>
+    <key name="info-show-sun" type="b">
+      <default>true</default>
+      <summary>Show the next sunrise or sunset</summary>
+    </key>
+
+    <!-- Motion -->
+    <key name="motion-style" type="s">
+      <choices><choice value="sway"/><choice value="spin"/><choice value="still"/></choices>
+      <default>'sway'</default>
+      <summary>Idle motion of the globe</summary>
+      <description>"sway" drifts gently around your location, "spin" rotates the whole Earth, "still" keeps it fixed.</description>
+    </key>
+    <key name="cycle-seconds" type="i">
+      <range min="5" max="3600"/>
+      <default>120</default>
+      <summary>Seconds per sway cycle or per full rotation</summary>
+    </key>
+    <key name="sway-degrees" type="d">
+      <range min="0" max="45"/>
+      <default>8</default>
+      <summary>How far the globe sways, in degrees</summary>
+    </key>
+    <key name="frame-rate" type="i">
+      <range min="1" max="60"/>
+      <default>6</default>
+      <summary>Globe redraws per second</summary>
+      <description>Motion between redraws is smoothed by the GPU at the display's refresh rate; raise this only if the sway looks uneven.</description>
+    </key>
+    <key name="pause-when-covered" type="b">
+      <default>true</default>
+      <summary>Pause while a maximized or fullscreen window covers the desktop</summary>
+    </key>
+
+    <!-- Diagnostics -->
+    <key name="debug-stats" type="b">
+      <default>false</default>
+      <summary>Log rendering and frame timing every 10 seconds</summary>
+    </key>
+  </schema>
+</schemalist>
