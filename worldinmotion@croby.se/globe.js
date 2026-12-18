@@ -328,7 +328,9 @@ export class WorldRenderer {
     // dithered *before* rounding to 8 bits. (Cairo rounds its gradients
     // first, so dark, wide fades keep visible rings no matter what noise is
     // added afterwards.) `scale` maps logical layout to device pixels.
-    backdropPixels(w, h, scale = 1) {
+    // withGlobe false: just the sky (background and all stars, no glow or
+    // disc), for monitors that don't show the globe.
+    backdropPixels(w, h, scale = 1, withGlobe = true) {
         const {bg, line} = this.colors();
         const L = this.layout(w, h);
         const cx = L.cx * scale, cy = L.cy * scale, R = L.R * scale;
@@ -348,12 +350,12 @@ export class WorldRenderer {
                 const dx = x + 0.5 - cx;
                 const d = Math.sqrt(dx * dx + dy * dy);
                 // background fade
-                const f = 1 - smoothstep((d - g0) / gSpan);
+                const f = withGlobe ? 1 - smoothstep((d - g0) / gSpan) : 0;
                 let r = bg[0] + (lift[0] - bg[0]) * f;
                 let g = bg[1] + (lift[1] - bg[1]) * f;
                 let b = bg[2] + (lift[2] - bg[2]) * f;
                 // atmosphere glow
-                if (d > h0 && d < R * reach) {
+                if (withGlobe && d > h0 && d < R * reach) {
                     const u = (d - h0) / hSpan;
                     const a = 0.17 * Math.pow(1 - u, 2.4) * (1 - smoothstep(u));
                     r += (line[0] - r) * a;
@@ -361,7 +363,7 @@ export class WorldRenderer {
                     b += (line[2] - b) * a;
                 }
                 // globe body, anti-aliased edge
-                const cov = Math.min(1, Math.max(0, R - d + 0.5));
+                const cov = withGlobe ? Math.min(1, Math.max(0, R - d + 0.5)) : 0;
                 if (cov > 0) {
                     r += (body[0] - r) * cov;
                     g += (body[1] - g) * cov;
@@ -375,11 +377,12 @@ export class WorldRenderer {
 
         if (this.options.showStars) {
             for (const st of this.stars(w, h)) {
-                if (st.twinkle)
+                // Twinkling stars are separate actors (still ones without a globe).
+                if (st.twinkle && withGlobe)
                     continue;
                 const sx = st.x * scale, sy = st.y * scale, sr = st.r * scale;
                 // Stars are behind the Earth: none on the disc or its rim.
-                if (Math.hypot(sx - cx, sy - cy) < R * 1.02 + sr)
+                if (withGlobe && Math.hypot(sx - cx, sy - cy) < R * 1.02 + sr)
                     continue;
                 const x0 = Math.max(0, Math.floor(sx - sr - 1)), x1 = Math.min(W - 1, Math.ceil(sx + sr + 1));
                 const y0 = Math.max(0, Math.floor(sy - sr - 1)), y1 = Math.min(H - 1, Math.ceil(sy + sr + 1));

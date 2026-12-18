@@ -540,6 +540,66 @@ class WorldInMotionLayer extends Clutter.Actor {
     }
 });
 
+// The still sky (background colour and stars, no globe) for monitors that
+// don't show the globe. Drawn once per size or settings change and never
+// animated, so it costs nothing while the desktop runs.
+const StarfieldLayer = GObject.registerClass(
+class WorldInMotionStarfieldLayer extends Clutter.Actor {
+    _init(ext, backgroundActor, monitorIndex) {
+        super._init({reactive: false, content_gravity: Clutter.ContentGravity.RESIZE_FILL});
+        this._ext = ext;
+        this.monitorIndex = monitorIndex;
+        this._size = [0, 0];
+        this.add_constraint(new Clutter.BindConstraint({
+            source: backgroundActor,
+            coordinate: Clutter.BindCoordinate.SIZE,
+        }));
+        this.connect('notify::allocation', () => this._queueRedraw());
+        this.connect('destroy', () => {
+            if (this._laterId)
+                global.compositor.get_laters().remove(this._laterId);
+            this._laterId = 0;
+            this._ext?.starfields?.delete(this);
+            this._ext = null;
+        });
+    }
+
+    _queueRedraw(force = false) {
+        const box = this.get_allocation_box();
+        const w = Math.round(box.get_width()), h = Math.round(box.get_height());
+        if (w < 2 || h < 2 || this._laterId)
+            return;
+        if (!force && w === this._size[0] && h === this._size[1])
+            return;
+        this._laterId = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this._laterId = 0;
+            this._redraw(w, h);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Settings changed (colours, stars).
+    relayout() {
+        this._queueRedraw(true);
+    }
+
+    _redraw(w, h) {
+        if (!this._ext)
+            return;
+        this._size = [w, h];
+        let scale = 1;
+        try {
+            scale = Math.max(1, this.get_resource_scale());
+        } catch {}
+        const px = this._ext.renderer.backdropPixels(w, h, scale, false);
+        const content = St.ImageContent.new_with_preferred_size(w, h);
+        const cogl = global.stage.context.get_backend().get_cogl_context();
+        content.set_bytes(cogl, new GLib.Bytes(px.data), Cogl.PixelFormat.RGBA_8888,
+            px.width, px.height, px.stride);
+        this.set_content(content);
+    }
+});
+
 // A GPU copy of a monitor's desktop WorldLayer for the other backgrounds of
 // that monitor (overview workspaces, workspace switching). Those can have a
 // different shape than the monitor (e.g. the wide strip above the app grid);
@@ -548,20 +608,29 @@ class WorldInMotionLayer extends Clutter.Actor {
 const CloneView = GObject.registerClass(
 class WorldInMotionCloneView extends Clutter.Actor {
     _init(backgroundActor, monitorIndex) {
-        super._init({reactive: false, clip_to_allocation: true});
+        super._init({reactive: false});
         this._monitorIndex = monitorIndex;
+        this._bgActor = backgroundActor;
         const mon = Main.layoutManager.monitors[monitorIndex];
         this._monW = mon?.width ?? 1;
         this._monH = mon?.height ?? 1;
         this._clone = new Clutter.Clone({width: this._monW, height: this._monH});
         this.add_child(this._clone);
-        this.add_constraint(new Clutter.BindConstraint({
-            source: backgroundActor,
-            coordinate: Clutter.BindCoordinate.SIZE,
-        }));
-        // Only transforms change here, which never needs a relayout, so
-        // this is safe to do while being allocated.
-        this.connect('notify::allocation', () => this._fit());
+        // Follow the wallpaper actor's allocation. Only transforms and the
+        // clip change here, which never needs a relayout, so this is safe
+        // to do while GNOME is allocating.
+        backgroundActor.connectObject('notify::allocation', () => this._fit(), this);
+    }
+
+    // Take no part in layout. GNOME sizes the overview's workspace cards
+    // from their preferred size, which counts the background's children:
+    // a monitor-sized copy here made every app-grid card full width.
+    vfunc_get_preferred_width(_forHeight) {
+        return [0, 0];
+    }
+
+    vfunc_get_preferred_height(_forWidth) {
+        return [0, 0];
     }
 
     set source(layer) {
@@ -569,14 +638,17 @@ class WorldInMotionCloneView extends Clutter.Actor {
         this._fit();
     }
 
+    // Cover the wallpaper actor's area with the copy, uniformly scaled
+    // (never stretched), and clip to it.
     _fit() {
-        const box = this.get_allocation_box();
-        const w = box.get_width(), h = box.get_height();
+        const box = this._bgActor.get_allocation_box();
+        const x = 0, y = 0, w = box.get_width(), h = box.get_height();
         if (w < 1 || h < 1)
             return;
         const s = Math.max(w / this._monW, h / this._monH);
         this._clone.set_scale(s, s);
-        this._clone.set_translation((w - this._monW * s) / 2, (h - this._monH * s) / 2, 0);
+        this._clone.set_translation(x + (w - this._monW * s) / 2, y + (h - this._monH * s) / 2, 0);
+        this.set_clip(x, y, w, h);
     }
 });
 
@@ -763,6 +835,8 @@ export default class WorldInMotionExtension extends Extension {
         this.layers = new Set();
         this._desktopLayers = new Map();
         this._clones = new Set();
+        this.starfields = new Set();
+        this._monitorsMode = this._settings.get_string('monitors');
         this.renderer = new WorldRenderer(this._loadLand());
         this._watchWeather();
         this._watchClockFormat();
@@ -780,7 +854,15 @@ export default class WorldInMotionExtension extends Extension {
                 this._setupWeather();
             }
             this._restartClock();
-            for (const layer of this.layers)
+            // Switching between "primary" and "all" swaps layer types:
+            // rebuild the backgrounds.
+            const mode = this._settings.get_string('monitors');
+            if (mode !== this._monitorsMode) {
+                this._monitorsMode = mode;
+                this._refreshBackgrounds();
+                return;
+            }
+            for (const layer of [...this.layers, ...this.starfields])
                 layer.relayout();
         });
 
@@ -833,9 +915,10 @@ export default class WorldInMotionExtension extends Extension {
         for (const clone of [...this._clones])
             clone.destroy();
         this._clones.clear();
-        for (const layer of [...this.layers])
+        for (const layer of [...this.layers, ...this.starfields])
             layer.destroy();
         this.layers.clear();
+        this.starfields.clear();
         this._desktopLayers.clear();
         this._unwatchWeather();
         this._unwatchClockFormat();
@@ -1063,9 +1146,15 @@ export default class WorldInMotionExtension extends Extension {
     _attach(manager, backgroundActor) {
         const monitorIndex = manager._monitorIndex ?? 0;
         if (manager._container === Main.layoutManager._backgroundGroup) {
-            const layer = new WorldLayer(this, backgroundActor, monitorIndex, true);
+            let layer;
+            if (this._showsGlobe(monitorIndex)) {
+                layer = new WorldLayer(this, backgroundActor, monitorIndex, true);
+                this.layers.add(layer);
+            } else {
+                layer = new StarfieldLayer(this, backgroundActor, monitorIndex);
+                this.starfields.add(layer);
+            }
             backgroundActor.add_child(layer);
-            this.layers.add(layer);
             this._desktopLayers.set(monitorIndex, layer);
             layer.connect('destroy', () => {
                 if (this._desktopLayers?.get(monitorIndex) === layer)
@@ -1083,6 +1172,13 @@ export default class WorldInMotionExtension extends Extension {
         backgroundActor.add_child(clone);
         this._clones.add(clone);
         clone.connect('destroy', () => this._clones?.delete(clone));
+    }
+
+    // By default only the primary monitor animates the globe; drawing it on
+    // every monitor multiplies the work for little gain.
+    _showsGlobe(monitorIndex) {
+        return this._settings.get_string('monitors') === 'all' ||
+            monitorIndex === Main.layoutManager.primaryIndex;
     }
 
     _cloneShowing(monitorIndex) {

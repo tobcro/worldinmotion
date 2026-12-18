@@ -66,6 +66,14 @@
       <summary>Show the pulsing location marker</summary>
     </key>
 
+    <!-- Monitors -->
+    <key name="monitors" type="s">
+      <choices><choice value="primary"/><choice value="all"/></choices>
+      <default>'primary'</default>
+      <summary>Which monitors show the globe</summary>
+      <description>"primary": the globe on the primary monitor and a still starfield on the others. "all": an animated globe on every monitor.</description>
+    </key>
+
     <!-- Info widget -->
     <key name="info-position" type="s">
       <choices><choice value="off"/><choice value="above"/><choice value="below"/></choices>

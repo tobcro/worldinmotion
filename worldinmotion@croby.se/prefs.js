@@ -245,6 +245,25 @@ export default class WorldInMotionPrefs extends ExtensionPreferences {
         group.add(this._spinRow(settings, 'frame-rate', 'Redraws per second', 'Motion in between is smoothed by the GPU; higher uses more CPU', 1, 60, 1, 0));
         group.add(this._switchRow(settings, 'pause-when-covered', 'Pause behind maximized windows',
             'Saves power when the wallpaper is not visible'));
+
+        const monitorModes = [
+            ['primary', 'Primary monitor only'],
+            ['all', 'All monitors'],
+        ];
+        const monitors = new Adw.ComboRow({
+            title: 'Show the globe on',
+            subtitle: 'Other monitors get a still starfield; every animated globe adds GPU and CPU work',
+            model: Gtk.StringList.new(monitorModes.map(m => m[1])),
+        });
+        const syncMonitors = () => {
+            monitors.selected = Math.max(0,
+                monitorModes.findIndex(m => m[0] === settings.get_string('monitors')));
+        };
+        syncMonitors();
+        monitors.connect('notify::selected',
+            () => settings.set_string('monitors', monitorModes[monitors.selected][0]));
+        settings.connect('changed::monitors', syncMonitors);
+        group.add(monitors);
         return group;
     }
 

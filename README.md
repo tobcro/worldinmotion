@@ -15,6 +15,9 @@ line-drawn Earth:
   the place name (GNOME Weather's city, else your time zone's city),
   with the current weather from GNOME Weather (when it is installed) and the next
   sunrise or sunset, calculated locally for your location.
+- **Multiple monitors.** The globe is drawn on the primary monitor; the others get a
+  still starfield in the same colours, which costs nothing while the desktop runs.
+  You can choose to animate it on every monitor instead.
 - **Motion.** The globe sways gently around your location (or spins, or stays
   still). A marker pulses at your location and a few stars twinkle.
 
