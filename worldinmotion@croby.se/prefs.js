@@ -203,6 +203,13 @@ export default class WorldInMotionPrefs extends ExtensionPreferences {
         settings.connect('changed::info-position', sync);
         group.add(combo);
 
+        const size = this._spinRow(settings, 'info-scale', 'Size',
+            'Relative to the globe (1.00 = automatic); you can also type a value', 0.5, 2.0, 0.01, 2);
+        group.add(size);
+
+        const place = this._switchRow(settings, 'info-show-place', 'Location name',
+            'The city from GNOME Weather, or your time zone\'s city');
+        group.add(place);
         const weather = this._switchRow(settings, 'info-show-weather', 'Weather',
             'Temperature and conditions from GNOME Weather (shown when it is installed and has a location)');
         const sun = this._switchRow(settings, 'info-show-sun', 'Sunrise and sunset', 'Whichever comes next');
@@ -212,6 +219,8 @@ export default class WorldInMotionPrefs extends ExtensionPreferences {
             const on = settings.get_string('info-position') !== 'off';
             weather.sensitive = on;
             sun.sensitive = on;
+            size.sensitive = on;
+            place.sensitive = on;
         };
         settings.connect('changed::info-position', sensitive);
         sensitive();

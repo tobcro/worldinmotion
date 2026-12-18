@@ -469,6 +469,14 @@ class WorldInMotionLayer extends Clutter.Actor {
         return true;
     }
 
+    relayoutInfo() {
+        const [w, h] = this._size;
+        if (w < 2 || h < 2)
+            return;
+        const {cx, cy, R} = this._ext.renderer.layout(w, h);
+        this._layoutInfo(w, h, cx, cy, R);
+    }
+
     // Place and style the info widget. It sits in the space between the
     // globe's glow and the screen edge, hugging the globe.
     _layoutInfo(w, h, cx, cy, R) {
@@ -492,7 +500,9 @@ class WorldInMotionLayer extends Clutter.Actor {
 
         const {line} = this._ext.renderer.colors();
         const rgb = line.map(c => Math.round(c * 255)).join(',');
-        const big = Math.round(R * 0.11), small = Math.max(10, Math.round(R * 0.032));
+        // Sized from the globe, times the user's scale.
+        const k = this._ext.infoScale ?? 1;
+        const big = Math.round(R * 0.11 * k), small = Math.max(10, Math.round(R * 0.032 * k));
         this._clock.style = `font-size: ${big}px; font-weight: 300; ` +
             `font-feature-settings: "tnum"; color: rgba(${rgb},0.92);`;
         const detail = `font-size: ${small}px; color: rgba(${rgb},0.7);`;
@@ -844,9 +854,16 @@ export default class WorldInMotionExtension extends Extension {
         this._weatherKey = this._weatherConfigKey();
         this._setupWeather();
         this._updateStats();
-        this._settingsId = this._settings.connect('changed', () => {
+        this._settingsId = this._settings.connect('changed', (_s, changedKey) => {
             this._updateStats();
             this._applySettings();
+            // The widget's size is cheap to change; don't redraw the globe
+            // for every step of the slider.
+            if (changedKey === 'info-scale') {
+                for (const layer of this.layers)
+                    layer.relayoutInfo();
+                return;
+            }
             // (Re)start the weather only when its own settings change.
             const key = this._weatherConfigKey();
             if (key !== this._weatherKey) {
@@ -939,6 +956,7 @@ export default class WorldInMotionExtension extends Extension {
 
     _applySettings() {
         const s = this._settings;
+        this.infoScale = s.get_double('info-scale');
         this.renderer.setOptions({
             backgroundColor: s.get_string('background-color'),
             lineColor: s.get_string('line-color'),
@@ -1097,7 +1115,7 @@ export default class WorldInMotionExtension extends Extension {
             return;
         this.infoState = {
             clock: formatTime(new Date(), {timeOnly: true}),
-            place: this._placeName(),
+            place: this._settings.get_boolean('info-show-place') ? this._placeName() : null,
             weather: this._settings.get_boolean('info-show-weather') ? this._weatherSummary() : null,
             sun: this._settings.get_boolean('info-show-sun') ? this._sunSummary() : null,
         };

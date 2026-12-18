@@ -80,6 +80,15 @@
       <default>'below'</default>
       <summary>Where to show the clock and info widget</summary>
     </key>
+    <key name="info-scale" type="d">
+      <range min="0.5" max="2.0"/>
+      <default>1.0</default>
+      <summary>Size of the clock and info widget, relative to its automatic size (which follows the globe)</summary>
+    </key>
+    <key name="info-show-place" type="b">
+      <default>true</default>
+      <summary>Show the location name</summary>
+    </key>
     <key name="info-show-weather" type="b">
       <default>true</default>
       <summary>Show the current weather (needs GNOME Weather with a location)</summary>
