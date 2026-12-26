@@ -26,7 +26,7 @@ export function subsolarPoint(date) {
 }
 
 // Sun altitude above the horizon (degrees) at a place and instant.
-export function sunAltitude(lat, lon, date) {
+function sunAltitude(lat, lon, date) {
     const s = subsolarPoint(date);
     const p = lat * DEG, d = s.lat * DEG, h = (lon - s.lon) * DEG;
     return Math.asin(Math.sin(p) * Math.sin(d) + Math.cos(p) * Math.cos(d) * Math.cos(h)) / DEG;

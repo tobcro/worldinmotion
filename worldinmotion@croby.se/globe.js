@@ -18,7 +18,7 @@ function easeInOut(u) {
     return u - Math.sin(TAU * u) / TAU;
 }
 
-export const DEFAULT_OPTIONS = {
+const DEFAULT_OPTIONS = {
     backgroundColor: '#070b14',
     lineColor: '#8fd0ff',
     accentColor: '#ffb04a',
@@ -29,17 +29,38 @@ export const DEFAULT_OPTIONS = {
     showLandLines: false,
     showStars: true,
     showMarker: true,
+    infoPosition: 'below',
     motionStyle: 'zoom',
     cycleSeconds: 120,
     swayDegrees: 8,
 };
+
+// Renderer options from the extension's GSettings.
+export function optionsFromSettings(s) {
+    return {
+        backgroundColor: s.get_string('background-color'),
+        lineColor: s.get_string('line-color'),
+        accentColor: s.get_string('accent-color'),
+        globeScale: s.get_double('globe-scale'),
+        lineSpacing: s.get_double('line-spacing'),
+        shadowStrength: s.get_double('shadow-strength'),
+        showGraticule: s.get_boolean('show-graticule'),
+        showLandLines: s.get_boolean('show-land-lines'),
+        infoPosition: s.get_string('info-position'),
+        showStars: s.get_boolean('show-stars'),
+        showMarker: s.get_boolean('show-marker'),
+        motionStyle: s.get_string('motion-style'),
+        cycleSeconds: s.get_int('cycle-seconds'),
+        swayDegrees: s.get_double('sway-degrees'),
+    };
+}
 
 function vec(lon, lat) {
     const cl = Math.cos(lat * DEG);
     return [cl * Math.cos(lon * DEG), cl * Math.sin(lon * DEG), Math.sin(lat * DEG)];
 }
 
-export function parseHex(hex, fallback = [1, 1, 1]) {
+function parseHex(hex, fallback = [1, 1, 1]) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex ?? '');
     if (!m)
         return fallback;
@@ -301,8 +322,10 @@ export class WorldRenderer {
         ];
     }
 
-    // Static layer: deep space, stars, atmosphere halo and the globe body.
-    // Only redrawn when the size or the settings change.
+    // The backdrop drawn with Cairo, for the preferences preview: deep
+    // space, stars, atmosphere halo and the globe body. The wallpaper uses
+    // backdropPixels() instead, which avoids Cairo's gradient banding but
+    // produces raw bytes that GJS cannot wrap in a Cairo surface.
     drawBackdrop(cr, w, h) {
         const {bg, line} = this.colors();
         const {cx, cy, R} = this.layout(w, h);
@@ -347,18 +370,12 @@ export class WorldRenderer {
         cr.arc(cx, cy, R, 0, TAU);
         cr.fill();
 
-        this._dither(cr);
+        this._paintNoise(cr);
     }
 
     // Dark, low-contrast gradients only have a handful of 8-bit levels to
     // work with and show as rings. A faint per-channel noise (0–3 levels)
     // breaks the steps up so the eye sees a continuous fade.
-    _dither(cr) {
-        cr.save();
-        this._paintNoise(cr);
-        cr.restore();
-    }
-
     _paintNoise(cr) {
         if (!this._noise) {
             const n = 128;
@@ -489,7 +506,6 @@ export class WorldRenderer {
         return this._ditherNoise;
     }
 
-    // Stars for a screen size; `twinkle` ones are animated by the caller.
     // The globe's disc and atmosphere glow on a transparent square, for the
     // zoom motion: drawn once at radius R*scale pixels and scaled by the
     // compositor. Dithered like the backdrop (colour and alpha) so the glow
@@ -531,6 +547,7 @@ export class WorldRenderer {
         return {data: out, width: S, height: S, stride: S * 4, size: S / scale};
     }
 
+    // Stars for a screen size; `twinkle` ones are animated by the caller.
     stars(w, h) {
         const key = `${Math.round(w)}x${Math.round(h)}`;
         let stars = this._stars.get(key);
@@ -763,15 +780,6 @@ export class WorldRenderer {
         cr.setSourceRGBA(1, 1, 1, 0.9);
         cr.arc(c, c, lw * 1.2, 0, TAU);
         cr.fill();
-    }
-
-    _strokeEach(cr, lines, V) {
-        for (const pl of lines) {
-            if (this._path(cr, pl, V))
-                cr.stroke();
-            else
-                cr.newPath();
-        }
     }
 
     // Append a polyline (unit vectors) to the current path, clipped at the

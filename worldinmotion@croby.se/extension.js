@@ -23,7 +23,7 @@ import GWeather from 'gi://GWeather';
 
 import {formatTime} from 'resource:///org/gnome/shell/misc/dateUtils.js';
 
-import {WorldRenderer} from './globe.js';
+import {WorldRenderer, optionsFromSettings} from './globe.js';
 import {nextSunEvent} from './sun.js';
 import {automaticLocation, currentTimezoneId, weatherSettings} from './location.js';
 
@@ -58,11 +58,10 @@ class WorldInMotionPaintArea extends St.DrawingArea {
 
 const WorldLayer = GObject.registerClass(
 class WorldInMotionLayer extends Clutter.Actor {
-    _init(ext, backgroundActor, monitorIndex, isDesktop) {
+    _init(ext, backgroundActor, monitorIndex) {
         super._init({reactive: false});
         this._ext = ext;
         this.monitorIndex = monitorIndex;
-        this.isDesktop = isDesktop;
         this._size = [0, 0];
         this._R = 0;
         this._lw = 1;
@@ -125,9 +124,6 @@ class WorldInMotionLayer extends Clutter.Actor {
         this._info.add_child(this._clock);
         this._place = new St.Label({x_align: Clutter.ActorAlign.CENTER});
         this._info.add_child(this._place);
-        // Never shorten with "…": the labels always have room on the screen.
-        for (const l of [this._clock, this._place])
-            l.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._details = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER});
         this._info.add_child(this._details);
         this._weatherIcon = new St.Icon({y_align: Clutter.ActorAlign.CENTER});
@@ -135,10 +131,11 @@ class WorldInMotionLayer extends Clutter.Actor {
         this._separator = new St.Label({text: '·', y_align: Clutter.ActorAlign.CENTER});
         this._sunIcon = new St.Icon({y_align: Clutter.ActorAlign.CENTER});
         this._sunLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER});
-        for (const a of [this._weatherIcon, this._weatherLabel, this._separator, this._sunIcon, this._sunLabel]) {
+        for (const a of [this._weatherIcon, this._weatherLabel, this._separator, this._sunIcon, this._sunLabel])
             this._details.add_child(a);
-            a.clutter_text?.set_ellipsize(Pango.EllipsizeMode.NONE);
-        }
+        // Never shorten with "…": the labels always have room on the screen.
+        for (const l of [this._clock, this._place, this._weatherLabel, this._separator, this._sunLabel])
+            l.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this.add_child(this._infoBin);
 
         this.connect('notify::allocation', () => this._queueRelayout());
@@ -172,7 +169,6 @@ class WorldInMotionLayer extends Clutter.Actor {
         if (w < 2 || h < 2)
             return;
         this._size = [w, h];
-        console.log(`World in Motion: layout ${w}x${h} on monitor ${this.monitorIndex}`);
         const renderer = this._ext.renderer;
         const {cx, cy, R, lw} = renderer.layout(w, h);
         this._R = R;
@@ -282,10 +278,7 @@ class WorldInMotionLayer extends Clutter.Actor {
     // --- off-screen globe rendering ----------------------------------------
 
     _allocateBuffers() {
-        let scale = 1;
-        try {
-            scale = Math.max(1, this._globe.get_resource_scale());
-        } catch {}
+        const scale = Math.max(1, this._globe.get_resource_scale());
         this._scale = scale;
         const pw = Math.ceil(this._side[0] * scale), ph = Math.ceil(this._side[1] * scale);
         const make = () => ({
@@ -332,8 +325,6 @@ class WorldInMotionLayer extends Clutter.Actor {
                 gc.$dispose();
             }
         })();
-        this._jobStarted = GLib.get_monotonic_time();
-        this._jobCpu = 0;
         if (schedule)
             this._ext.scheduleJob(this);
     }
@@ -350,18 +341,12 @@ class WorldInMotionLayer extends Clutter.Actor {
         if (!this._job)
             return true;
         for (;;) {
-            const t0 = GLib.get_monotonic_time();
-            const {done} = this._job.next();
-            const t1 = GLib.get_monotonic_time();
-            this._jobCpu += t1 - t0;
-            this._ext.stats?.slice(t1 - t0);
-            if (done) {
+            if (this._job.next().done) {
                 this._job = null;
-                this._ext.stats?.job(this._jobCpu, t1 - this._jobStarted);
                 this._present();
                 return true;
             }
-            if (t1 >= deadline)
+            if (GLib.get_monotonic_time() >= deadline)
                 return false;
         }
     }
@@ -670,10 +655,7 @@ class WorldInMotionStarfieldLayer extends Clutter.Actor {
         if (!this._ext)
             return;
         this._size = [w, h];
-        let scale = 1;
-        try {
-            scale = Math.max(1, this.get_resource_scale());
-        } catch {}
+        const scale = Math.max(1, this.get_resource_scale());
         const px = this._ext.renderer.backdropPixels(w, h, scale, false);
         const content = St.ImageContent.new_with_preferred_size(w, h);
         const cogl = global.stage.context.get_backend().get_cogl_context();
@@ -725,13 +707,13 @@ class WorldInMotionCloneView extends Clutter.Actor {
     // (never stretched), and clip to it.
     _fit() {
         const box = this._bgActor.get_allocation_box();
-        const x = 0, y = 0, w = box.get_width(), h = box.get_height();
+        const w = box.get_width(), h = box.get_height();
         if (w < 1 || h < 1)
             return;
         const s = Math.max(w / this._monW, h / this._monH);
         this._clone.set_scale(s, s);
-        this._clone.set_translation(x + (w - this._monW * s) / 2, y + (h - this._monH * s) / 2, 0);
-        this.set_clip(x, y, w, h);
+        this._clone.set_translation((w - this._monW * s) / 2, (h - this._monH * s) / 2, 0);
+        this.set_clip(0, 0, w, h);
     }
 });
 
@@ -751,41 +733,35 @@ function glideTo(actor, ms, props) {
 function describeWeather(info) {
     if (!info)
         return null;
-    try {
-        if (info.get_value_conditions()[0]) {
-            const c = info.get_conditions();
-            if (c && c !== '-')
-                return capitalize(c);
-        }
-        if (info.get_value_sky()[0]) {
-            const s = info.get_sky();
-            if (s && s !== '-')
-                return capitalize(s);
-        }
-    } catch {}
+    if (info.get_value_conditions()[0]) {
+        const c = info.get_conditions();
+        if (c && c !== '-')
+            return capitalize(c);
+    }
+    if (info.get_value_sky()[0]) {
+        const s = info.get_sky();
+        if (s && s !== '-')
+            return capitalize(s);
+    }
     return null;
 }
 
 // The forecast entry closest to now (forecasts carry the sky when the
 // current observation does not).
 function nearestForecast(info) {
-    try {
-        const now = Date.now() / 1000;
-        let best = null, bestDiff = Infinity;
-        for (const fc of info.get_forecast_list() ?? []) {
-            const [ok, ts] = fc.get_value_update();
-            if (!ok)
-                continue;
-            const diff = Math.abs(ts - now);
-            if (diff < bestDiff && diff < 3 * 3600) {
-                best = fc;
-                bestDiff = diff;
-            }
+    const now = Date.now() / 1000;
+    let best = null, bestDiff = Infinity;
+    for (const fc of info.get_forecast_list()) {
+        const [ok, ts] = fc.get_value_update();
+        if (!ok)
+            continue;
+        const diff = Math.abs(ts - now);
+        if (diff < bestDiff && diff < 3 * 3600) {
+            best = fc;
+            bestDiff = diff;
         }
-        return best;
-    } catch {
-        return null;
     }
+    return best;
 }
 
 // Last resort: the icon is always set, and its name says what it shows.
@@ -808,72 +784,18 @@ function capitalize(text) {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// GNOME 49 replaced Meta.Window.get_maximized() with is_maximized().
 function isMaximized(win) {
-    try {
-        if (typeof win.is_maximized === 'function')
-            return win.is_maximized();
-        if (typeof win.get_maximized === 'function')
-            return win.get_maximized() === Meta.MaximizeFlags.BOTH;
-    } catch {}
-    return false;
+    if (win.is_maximized)
+        return win.is_maximized();
+    return win.get_maximized() === Meta.MaximizeFlags.BOTH;
 }
 
 const SLICE_US = 2000;  // longest stretch of drawing between two frames
 
-// Optional timing log (gsettings key "debug-stats"), every 10 s.
-class Stats {
-    constructor() {
-        this._reset();
-        this._lastPaint = 0;
-        this._paintId = global.stage.connect('after-paint', () => {
-            const now = GLib.get_monotonic_time();
-            if (this._lastPaint && now - this._lastPaint < 250000)
-                this._frames.push(now - this._lastPaint);
-            this._lastPaint = now;
-        });
-        this._timerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
-            this._report();
-            return GLib.SOURCE_CONTINUE;
-        });
-    }
-
-    _reset() {
-        this._jobs = [];
-        this._maxSlice = 0;
-        this._frames = [];
-    }
-
-    slice(us) {
-        this._maxSlice = Math.max(this._maxSlice, us);
-    }
-
-    job(cpuUs, wallUs) {
-        this._jobs.push([cpuUs, wallUs]);
-    }
-
-    _report() {
-        const avg = (a, f) => a.length ? a.reduce((x, y) => x + f(y), 0) / a.length : 0;
-        const f = [...this._frames].sort((a, b) => a - b);
-        const median = f.length ? f[f.length >> 1] : 0;
-        const late = f.filter(x => x > median * 1.5).length;
-        console.log('World in Motion stats (10 s): ' +
-            `${this._jobs.length} redraws, cpu ${(avg(this._jobs, j => j[0]) / 1000).toFixed(1)} ms, ` +
-            `wall ${(avg(this._jobs, j => j[1]) / 1000).toFixed(1)} ms, ` +
-            `longest slice ${(this._maxSlice / 1000).toFixed(1)} ms; ` +
-            `${f.length} frames, median ${(median / 1000).toFixed(1)} ms, ` +
-            `late ${late}, worst ${((f[f.length - 1] ?? 0) / 1000).toFixed(1)} ms`);
-        this._reset();
-    }
-
-    destroy() {
-        global.stage.disconnect(this._paintId);
-        GLib.source_remove(this._timerId);
-    }
-}
-
 export default class WorldInMotionExtension extends Extension {
     get interval() {
-        return this._interval ?? 1 / 12;
+        return this._interval ?? 1 / 6;
     }
 
     // Run queued off-screen drawings in slices of at most ~SLICE_US, at idle
@@ -897,21 +819,6 @@ export default class WorldInMotionExtension extends Extension {
         });
     }
 
-    _updateStats() {
-        const on = this._settings.get_boolean('debug-stats');
-        if (on && !this.stats) {
-            try {
-                this.stats = new Stats();
-            } catch (e) {
-                console.error(`World in Motion: stats unavailable: ${e}`);
-            }
-        }
-        else if (!on && this.stats) {
-            this.stats.destroy();
-            this.stats = null;
-        }
-    }
-
     enable() {
         this._jobQueue = new Set();
         this._settings = this.getSettings();
@@ -926,9 +833,7 @@ export default class WorldInMotionExtension extends Extension {
         this._applySettings();
         this._weatherKey = this._weatherConfigKey();
         this._setupWeather();
-        this._updateStats();
         this._settingsId = this._settings.connect('changed', (_s, changedKey) => {
-            this._updateStats();
             this._applySettings();
             // The widget's size is cheap to change; don't redraw the globe
             // for every step of the slider.
@@ -988,13 +893,14 @@ export default class WorldInMotionExtension extends Extension {
         this._restartClock();
     }
 
+    // The extension also runs in the unlock-dialog session mode: the lock
+    // screen shows the desktop background, and with it the globe. Without
+    // that mode the lock screen would fall back to the plain wallpaper.
     disable() {
         if (this._idleId)
             GLib.source_remove(this._idleId);
         this._idleId = 0;
         this._jobQueue?.clear();
-        this.stats?.destroy();
-        this.stats = null;
         if (this._startupId) {
             Main.layoutManager.disconnect(this._startupId);
             this._startupId = 0;
@@ -1030,22 +936,7 @@ export default class WorldInMotionExtension extends Extension {
     _applySettings() {
         const s = this._settings;
         this.infoScale = s.get_double('info-scale');
-        this.renderer.setOptions({
-            backgroundColor: s.get_string('background-color'),
-            lineColor: s.get_string('line-color'),
-            accentColor: s.get_string('accent-color'),
-            globeScale: s.get_double('globe-scale'),
-            lineSpacing: s.get_double('line-spacing'),
-            shadowStrength: s.get_double('shadow-strength'),
-            showGraticule: s.get_boolean('show-graticule'),
-            showLandLines: s.get_boolean('show-land-lines'),
-            infoPosition: s.get_string('info-position'),
-            showStars: s.get_boolean('show-stars'),
-            showMarker: s.get_boolean('show-marker'),
-            motionStyle: s.get_string('motion-style'),
-            cycleSeconds: s.get_int('cycle-seconds'),
-            swayDegrees: s.get_double('sway-degrees'),
-        });
+        this.renderer.setOptions(optionsFromSettings(s));
         this._updateLocation();
         this._updateInfo();
     }
@@ -1068,7 +959,7 @@ export default class WorldInMotionExtension extends Extension {
             return;
         this._gwInfo = new GWeather.Info({
             application_id: 'org.gnome.shell.extensions.worldinmotion',
-            contact_info: 'World in Motion (GNOME Shell extension)',
+            contact_info: 'https://github.com/tobcro/worldinmotion',
             location,
             enabled_providers: GWeather.Provider.METAR | GWeather.Provider.MET_NO |
                 GWeather.Provider.OWM,
@@ -1239,7 +1130,7 @@ export default class WorldInMotionExtension extends Extension {
         if (manager._container === Main.layoutManager._backgroundGroup) {
             let layer;
             if (this._showsGlobe(monitorIndex)) {
-                layer = new WorldLayer(this, backgroundActor, monitorIndex, true);
+                layer = new WorldLayer(this, backgroundActor, monitorIndex);
                 this.layers.add(layer);
             } else {
                 layer = new StarfieldLayer(this, backgroundActor, monitorIndex);
@@ -1313,15 +1204,6 @@ export default class WorldInMotionExtension extends Extension {
         this._clockId = 0;
     }
 
-    _monitorsAsleep() {
-        try {
-            const mode = global.backend.get_monitor_manager().power_save_mode;
-            return mode !== undefined && mode !== 0;
-        } catch {
-            return false;
-        }
-    }
-
     // Monitors whose desktop is hidden behind a fullscreen or maximized window.
     _coveredMonitors() {
         const covered = new Set();
@@ -1342,7 +1224,7 @@ export default class WorldInMotionExtension extends Extension {
     }
 
     _tick() {
-        if (this.layers.size === 0 || this._monitorsAsleep())
+        if (this.layers.size === 0)
             return;
         const now = new Date();
         const t = now.getTime() / 1000;
@@ -1373,7 +1255,7 @@ export default class WorldInMotionExtension extends Extension {
         for (const layer of this.layers) {
             if (!layer.is_mapped() && !this._cloneShowing(layer.monitorIndex))
                 continue;
-            if (layer.isDesktop && covered.has(layer.monitorIndex))
+            if (covered.has(layer.monitorIndex))
                 continue;
             layer.tick(t, drawGlobe, this._interval);
         }

@@ -64,7 +64,7 @@ function lookup(id) {
 }
 
 // Returns {lat, lon, timezone, source}.
-export function locationFromTimezone() {
+function locationFromTimezone() {
     const tz = currentTimezoneId();
     let pos = lookup(tz);
 
@@ -117,12 +117,12 @@ function firstWeatherCity(settings) {
     return null;
 }
 
-// Returns {lat, lon, name, schema, source: 'weather'} or null.
-export function locationFromWeather(settingsList = weatherSettings()) {
+// Returns {lat, lon, name, source: 'weather'} or null.
+function locationFromWeather(settingsList) {
     for (const settings of settingsList) {
         const city = firstWeatherCity(settings);
         if (city)
-            return {...city, schema: settings.schema_id, source: 'weather'};
+            return {...city, source: 'weather'};
     }
     return null;
 }

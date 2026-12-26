@@ -7,7 +7,7 @@ import Cairo from 'cairo';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import {WorldRenderer} from './globe.js';
+import {WorldRenderer, optionsFromSettings} from './globe.js';
 import {automaticLocation} from './location.js';
 
 const WEBSITE = 'https://github.com/tobcro/worldinmotion';
@@ -318,21 +318,7 @@ export default class WorldInMotionPrefs extends ExtensionPreferences {
         const [, bytes] = this.dir.get_child('land.json').load_contents(null);
         const renderer = new WorldRenderer(JSON.parse(new TextDecoder().decode(bytes)).rings);
         const sync = () => {
-            renderer.setOptions({
-                backgroundColor: s.get_string('background-color'),
-                lineColor: s.get_string('line-color'),
-                accentColor: s.get_string('accent-color'),
-                globeScale: s.get_double('globe-scale'),
-                lineSpacing: s.get_double('line-spacing'),
-                shadowStrength: s.get_double('shadow-strength'),
-                showGraticule: s.get_boolean('show-graticule'),
-                showLandLines: s.get_boolean('show-land-lines'),
-                showStars: s.get_boolean('show-stars'),
-                showMarker: s.get_boolean('show-marker'),
-                motionStyle: s.get_string('motion-style'),
-                cycleSeconds: s.get_int('cycle-seconds'),
-                swayDegrees: s.get_double('sway-degrees'),
-            });
+            renderer.setOptions(optionsFromSettings(s));
             if (s.get_string('location-mode') === 'manual') {
                 renderer.setLocation(s.get_double('latitude'), s.get_double('longitude'));
             } else {

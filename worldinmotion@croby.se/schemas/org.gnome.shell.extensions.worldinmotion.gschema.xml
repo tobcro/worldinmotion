@@ -125,11 +125,5 @@
       <default>true</default>
       <summary>Pause while a maximized or fullscreen window covers the desktop</summary>
     </key>
-
-    <!-- Diagnostics -->
-    <key name="debug-stats" type="b">
-      <default>false</default>
-      <summary>Log rendering and frame timing every 10 seconds</summary>
-    </key>
   </schema>
 </schemalist>
