@@ -233,8 +233,10 @@ export default class WorldInMotionPrefs extends ExtensionPreferences {
         const group = new Adw.PreferencesGroup({title: 'Motion'});
 
         const styles = [
+            ['zoom', 'Zoom in on my location'],
             ['sway', 'Sway around my location'],
             ['spin', 'Spin the whole Earth'],
+            ['all', 'All of the above'],
             ['still', 'Still'],
         ];
         const combo = new Adw.ComboRow({
@@ -250,7 +252,8 @@ export default class WorldInMotionPrefs extends ExtensionPreferences {
         group.add(combo);
 
         group.add(this._spinRow(settings, 'cycle-seconds', 'Cycle length', 'Seconds per sway or per rotation', 5, 3600, 5, 0));
-        group.add(this._spinRow(settings, 'sway-degrees', 'Sway distance', 'Degrees', 0, 45, 0.5, 1));
+        group.add(this._spinRow(settings, 'sway-degrees', 'Sway distance',
+            'Degrees. For zoom, how far in: 8 is about 1.5×, 45 is 4×', 0, 45, 0.5, 1));
         group.add(this._spinRow(settings, 'frame-rate', 'Redraws per second', 'Motion in between is smoothed by the GPU; higher uses more CPU', 1, 60, 1, 0));
         group.add(this._switchRow(settings, 'pause-when-covered', 'Pause behind maximized windows',
             'Saves power when the wallpaper is not visible'));

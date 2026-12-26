@@ -100,10 +100,10 @@
 
     <!-- Motion -->
     <key name="motion-style" type="s">
-      <choices><choice value="sway"/><choice value="spin"/><choice value="still"/></choices>
-      <default>'sway'</default>
+      <choices><choice value="sway"/><choice value="spin"/><choice value="still"/><choice value="zoom"/><choice value="all"/></choices>
+      <default>'zoom'</default>
       <summary>Idle motion of the globe</summary>
-      <description>"sway" drifts gently around your location, "spin" rotates the whole Earth, "still" keeps it fixed.</description>
+      <description>"sway" drifts gently around your location, "spin" rotates the whole Earth, "still" keeps it fixed, "zoom" keeps it fixed and zooms in on your location and back out, "all" runs zoom, sway and spin for one cycle each, in turn.</description>
     </key>
     <key name="cycle-seconds" type="i">
       <range min="5" max="3600"/>

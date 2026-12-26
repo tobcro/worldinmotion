@@ -18,8 +18,9 @@ line-drawn Earth:
 - **Multiple monitors.** The globe is drawn on the primary monitor; the others get a
   still starfield in the same colours, which costs nothing while the desktop runs.
   You can choose to animate it on every monitor instead.
-- **Motion.** The globe sways gently around your location (or spins, or stays
-  still). A marker pulses at your location and a few stars twinkle.
+- **Motion.** The globe zooms slowly in on your location and back out (the default),
+  sways gently around it, spins, runs all three in turn, or stays still. A marker pulses at your location
+  and a few stars twinkle.
 
 ![preview](preview.png)
 

@@ -10,6 +10,14 @@ import {subsolarPoint} from './sun.js';
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 
+// Order of the motions in the "all" sequence.
+const ALL_SEQUENCE = ['zoom', 'sway', 'spin'];
+
+// 0..1 → 0..1 with zero speed at both ends.
+function easeInOut(u) {
+    return u - Math.sin(TAU * u) / TAU;
+}
+
 export const DEFAULT_OPTIONS = {
     backgroundColor: '#070b14',
     lineColor: '#8fd0ff',
@@ -21,7 +29,7 @@ export const DEFAULT_OPTIONS = {
     showLandLines: false,
     showStars: true,
     showMarker: true,
-    motionStyle: 'sway',
+    motionStyle: 'zoom',
     cycleSeconds: 120,
     swayDegrees: 8,
 };
@@ -192,16 +200,64 @@ export class WorldRenderer {
         return this._hatch;
     }
 
+    // The motion in effect at time t, and the time into its cycle. "all"
+    // runs zoom, sway and spin for one cycle each, in turn.
+    styleAt(t = this.timeSeconds) {
+        const o = this.options;
+        const period = Math.max(5, o.cycleSeconds);
+        if (o.motionStyle !== 'all')
+            return {style: o.motionStyle, tau: t, period, seq: false};
+        const n = Math.floor(t / period);
+        return {
+            style: ALL_SEQUENCE[((n % 3) + 3) % 3],
+            tau: t - n * period,
+            period,
+            seq: true,
+        };
+    }
+
+    // Zoom motion: the largest magnification, from the sway distance
+    // (0° = none, 8° ≈ 1.5×, 45° = 4×).
+    zoomMax() {
+        const o = this.options;
+        if (o.motionStyle !== 'zoom' && o.motionStyle !== 'all')
+            return 1;
+        return 1 + Math.max(0, Math.min(45, o.swayDegrees)) / 15;
+    }
+
+    // Magnification at time t: eases from the whole globe in to zoomMax and
+    // back out once per cycle (at rest at both ends).
+    zoom(t = this.timeSeconds) {
+        const {style, tau, period} = this.styleAt(t);
+        const zmax = this.zoomMax();
+        if (style !== 'zoom' || zmax <= 1)
+            return 1;
+        return 1 + (zmax - 1) * (1 - Math.cos(TAU * tau / period)) / 2;
+    }
+
     // The point on the globe facing the viewer, including the idle motion.
     viewCenter(t = this.timeSeconds) {
         const o = this.options;
         const {lat, lon} = this.location;
-        const period = Math.max(5, o.cycleSeconds);
-        if (o.motionStyle === 'spin')
-            return {lat: lat * 0.6, lon: lon + 360 * ((t / period) % 1)};
-        if (o.motionStyle === 'still')
+        const {style, tau, period, seq} = this.styleAt(t);
+        if (style === 'spin') {
+            if (!seq)
+                return {lat: lat * 0.6, lon: lon + 360 * ((t / period) % 1)};
+            // In the sequence: ease up to speed and back down, tilting to
+            // the spin's view and back, so it starts and ends at rest on
+            // the location.
+            const u = tau / period, s = Math.sin(Math.PI * u);
+            return {lat: lat * (1 - 0.4 * s * s), lon: lon + 360 * easeInOut(u)};
+        }
+        if (style === 'still' || style === 'zoom')
             return {lat, lon};
         const a = o.swayDegrees;
+        if (seq) {
+            // In the sequence: a figure of eight that eases out of and back
+            // to rest on the location.
+            const e = TAU * easeInOut(tau / period);
+            return {lat: lat + a * 0.35 * Math.sin(2 * e), lon: lon + a * Math.sin(e)};
+        }
         return {
             lat: lat + a * 0.35 * Math.sin(TAU * t / (period * 1.618)),
             lon: lon + a * Math.sin(TAU * t / period),
@@ -328,9 +384,12 @@ export class WorldRenderer {
     // dithered *before* rounding to 8 bits. (Cairo rounds its gradients
     // first, so dark, wide fades keep visible rings no matter what noise is
     // added afterwards.) `scale` maps logical layout to device pixels.
-    // withGlobe false: just the sky (background and all stars, no glow or
-    // disc), for monitors that don't show the globe.
-    backdropPixels(w, h, scale = 1, withGlobe = true) {
+    // `globe`: true draws the full backdrop; false just the sky (background
+    // and all stars, no glow or disc) for monitors without a globe; 'zoom'
+    // the sky with the soft centre lift, the disc and glow being a separate
+    // layer (discPixels) that the compositor scales.
+    backdropPixels(w, h, scale = 1, globe = true) {
+        const withGlobe = globe === true, lifted = globe !== false;
         const {bg, line} = this.colors();
         const L = this.layout(w, h);
         const cx = L.cx * scale, cy = L.cy * scale, R = L.R * scale;
@@ -350,7 +409,7 @@ export class WorldRenderer {
                 const dx = x + 0.5 - cx;
                 const d = Math.sqrt(dx * dx + dy * dy);
                 // background fade
-                const f = withGlobe ? 1 - smoothstep((d - g0) / gSpan) : 0;
+                const f = lifted ? 1 - smoothstep((d - g0) / gSpan) : 0;
                 let r = bg[0] + (lift[0] - bg[0]) * f;
                 let g = bg[1] + (lift[1] - bg[1]) * f;
                 let b = bg[2] + (lift[2] - bg[2]) * f;
@@ -431,6 +490,47 @@ export class WorldRenderer {
     }
 
     // Stars for a screen size; `twinkle` ones are animated by the caller.
+    // The globe's disc and atmosphere glow on a transparent square, for the
+    // zoom motion: drawn once at radius R*scale pixels and scaled by the
+    // compositor. Dithered like the backdrop (colour and alpha) so the glow
+    // stays smooth. Returns RGBA bytes plus the square's logical size.
+    discPixels(R, scale = 1) {
+        const {line, bg} = this.colors();
+        const body = mix(bg, line, 0.05);
+        const reach = 1.22;
+        const S = Math.ceil(2 * R * reach * scale) + 4;
+        const c = S / 2, Rs = R * scale;
+        const h0 = Rs * 0.98, hSpan = Rs * reach - h0;
+        const noise = this._ditherTable();
+        const out = new Uint8Array(S * S * 4);
+        for (let y = 0, o = 0; y < S; y++) {
+            const dy = y + 0.5 - c;
+            const row = (y & 255) << 8;
+            for (let x = 0; x < S; x++, o += 4) {
+                const dx = x + 0.5 - c;
+                const d = Math.sqrt(dx * dx + dy * dy);
+                let ga = 0;
+                if (d > h0 && d < Rs * reach) {
+                    const u = (d - h0) / hSpan;
+                    ga = 0.17 * Math.pow(1 - u, 2.4) * (1 - smoothstep(u));
+                }
+                const cov = Math.min(1, Math.max(0, Rs - d + 0.5));
+                const A = cov + (1 - cov) * ga;
+                if (A <= 0)
+                    continue;
+                const n = row | (x & 255);
+                for (let k = 0; k < 3; k++) {
+                    const v = (body[k] * cov + line[k] * ga * (1 - cov)) / A * 255 +
+                        noise[(n * 3 + k) % noise.length];
+                    out[o + k] = v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v);
+                }
+                const va = A * 255 + noise[(n * 3 + 1) % noise.length];
+                out[o + 3] = va <= 0 ? 0 : va >= 255 ? 255 : Math.round(va);
+            }
+        }
+        return {data: out, width: S, height: S, stride: S * 4, size: S / scale};
+    }
+
     stars(w, h) {
         const key = `${Math.round(w)}x${Math.round(h)}`;
         let stars = this._stars.get(key);
@@ -486,11 +586,13 @@ export class WorldRenderer {
     // The same drawing as a generator that yields every few hundred
     // microseconds of work, so callers can spread it over idle time between
     // compositor frames instead of stalling one.
+    // `side` is the surface size: a number (square) or [width, height]; the
+    // globe is centred in it and may be larger than it (zoom).
     *globeLinesSteps(cr, side, R, lw, t = this.timeSeconds) {
         const o = this.options;
         const {line} = this.colors();
-        const c = side / 2;
-        const V = this._view(c, c, R, t);
+        const [sw, sh] = Array.isArray(side) ? side : [side, side];
+        const V = this._view(sw / 2, sh / 2, R, t);
 
         cr.setOperator(Cairo.Operator.CLEAR);
         cr.paint();
@@ -530,8 +632,9 @@ export class WorldRenderer {
 
     *globeLightSteps(cr, side, R, lw, clear = true, t = this.timeSeconds) {
         const {bg, line} = this.colors();
-        const c = side / 2;
-        const V = this._view(c, c, R, t);
+        const [sw, sh] = Array.isArray(side) ? side : [side, side];
+        const cx = sw / 2, cy = sh / 2;
+        const V = this._view(cx, cy, R, t);
         const date = new Date(this.date.getTime() + (t - this.timeSeconds) * 1000);
         if (clear) {
             cr.setOperator(Cairo.Operator.CLEAR);
@@ -542,17 +645,18 @@ export class WorldRenderer {
         // Sunlight is soft, so it is rendered at quarter resolution and
         // scaled up into a crisp disc.
         const q = 4;
-        const lowSide = Math.ceil(side / q);
-        if (!this._low || this._lowSide !== lowSide) {
-            this._low = new Cairo.ImageSurface(Cairo.Format.ARGB32, lowSide, lowSide);
-            this._lowSide = lowSide;
+        const lowW = Math.ceil(sw / q), lowH = Math.ceil(sh / q);
+        if (!this._low || this._lowW !== lowW || this._lowH !== lowH) {
+            this._low = new Cairo.ImageSurface(Cairo.Format.ARGB32, lowW, lowH);
+            this._lowW = lowW;
+            this._lowH = lowH;
         }
         const lc = new Cairo.Context(this._low);
-        yield* this._lightingSteps(lc, c / q, R / q, V, bg, line, date);
+        yield* this._lightingSteps(lc, cx / q, cy / q, R / q, V, bg, line, date);
         lc.$dispose();
         yield;
         cr.save();
-        cr.arc(c, c, R, 0, TAU);
+        cr.arc(cx, cy, R, 0, TAU);
         cr.scale(q, q);
         cr.setSourceSurface(this._low, 0, 0);
         cr.fill();
@@ -560,11 +664,11 @@ export class WorldRenderer {
 
         cr.setLineWidth(lw * 1.1);
         cr.setSourceRGBA(line[0], line[1], line[2], 0.55);
-        cr.arc(c, c, R, 0, TAU);
+        cr.arc(cx, cy, R, 0, TAU);
         cr.stroke();
     }
 
-    *_lightingSteps(cr, c, R, V, bg, line, date = this.date) {
+    *_lightingSteps(cr, cx, cy, R, V, bg, line, date = this.date) {
         cr.setOperator(Cairo.Operator.CLEAR);
         cr.paint();
         cr.setOperator(Cairo.Operator.OVER);
@@ -573,7 +677,7 @@ export class WorldRenderer {
         const s = this._toView(V, vec(sun.lon, sun.lat));
 
         if (s[2] > -0.4) {
-            const gx = c + R * s[0], gy = c - R * s[1];
+            const gx = cx + R * s[0], gy = cy - R * s[1];
             const glare = new Cairo.RadialGradient(gx, gy, 0, gx, gy, R * 1.2);
             glare.addColorStopRGBA(0, line[0], line[1], line[2], 0.10);
             glare.addColorStopRGBA(1, line[0], line[1], line[2], 0);
@@ -582,7 +686,7 @@ export class WorldRenderer {
         }
 
         // limb darkening gives the disc some volume
-        const rim = new Cairo.RadialGradient(c, c, R * 0.6, c, c, R);
+        const rim = new Cairo.RadialGradient(cx, cy, R * 0.6, cx, cy, R);
         rim.addColorStopRGBA(0, bg[0], bg[1], bg[2], 0);
         rim.addColorStopRGBA(1, bg[0], bg[1], bg[2], 0.4);
         cr.setSource(rim);
@@ -596,7 +700,7 @@ export class WorldRenderer {
         const layers = 16;
         const a = 1 - Math.pow(1 - strength, 1 / layers);
         const night = mix(bg, [0, 0, 0], 0.4);
-        const LV = {cx: c, cy: c, R};
+        const LV = {cx, cy, R};
         for (let i = 0; i < layers; i++) {
             const k = 0.10 - i * (0.40 / (layers - 1));
             cr.setSourceRGBA(night[0], night[1], night[2], a);

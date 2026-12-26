@@ -86,6 +86,12 @@ class WorldInMotionLayer extends Clutter.Actor {
         this._starGroup = new Clutter.Actor();
         this.add_child(this._starGroup);
 
+        // Zoom motion only: the disc and its glow, scaled by the compositor
+        // (in the other motions they are part of the static backdrop).
+        this._disc = new Clutter.Actor({content_gravity: Clutter.ContentGravity.RESIZE_FILL, visible: false});
+        this._disc.set_pivot_point(0.5, 0.5);
+        this.add_child(this._disc);
+
         // Lines and lighting are separate layers: between redraws the line
         // layer glides on the GPU while the lit disc and its rim stay put.
         // Both are drawn off-screen (see _startJob) and only copied here,
@@ -94,6 +100,8 @@ class WorldInMotionLayer extends Clutter.Actor {
         this.add_child(this._globe);
         this._light = new PaintArea(cr => this._blit(cr, 'light'));
         this.add_child(this._light);
+        for (const a of [this._globe, this._light])
+            a.set_pivot_point(0.5, 0.5);
 
         this._marker = new Clutter.Actor();
         this._rings = [0, 1].map(() => {
@@ -170,13 +178,28 @@ class WorldInMotionLayer extends Clutter.Actor {
         this._R = R;
         this._lw = lw;
 
-        const side = Math.ceil(2 * R + 4);
-        for (const a of [this._globe, this._light]) {
-            a.set_size(side, side);
-            a.set_position(Math.round(cx - side / 2), Math.round(cy - side / 2));
+        // Drawing surfaces: a square around the globe; when zooming, around
+        // the largest globe but cut to the screen (plus a margin, so scaling
+        // down between redraws never shows an empty edge).
+        const zmax = renderer.zoomMax();
+        this._zooming = zmax > 1;
+        const even = v => 2 * Math.ceil(v / 2);
+        let sw = even(2 * R + 4), sh = sw;
+        if (this._zooming) {
+            const full = even(2 * R * zmax + 4);
+            sw = Math.min(full, even(w * 1.08));
+            sh = Math.min(full, even(h * 1.08));
         }
-        this._center = [this._globe.x + side / 2, this._globe.y + side / 2];
-        this._side = side;
+        for (const a of [this._globe, this._light, this._disc]) {
+            a.remove_all_transitions();
+            a.set_scale(1, 1);
+        }
+        for (const a of [this._globe, this._light]) {
+            a.set_size(sw, sh);
+            a.set_position(Math.round(cx - sw / 2), Math.round(cy - sh / 2));
+        }
+        this._center = [this._globe.x + sw / 2, this._globe.y + sh / 2];
+        this._side = [sw, sh];
         this._allocateBuffers();
 
         const ringSize = Math.ceil(2 * lw * RING_MAX + 4);
@@ -230,12 +253,30 @@ class WorldInMotionLayer extends Clutter.Actor {
 
     _updateBackdrop() {
         const [w, h] = this._size;
-        const px = this._ext.renderer.backdropPixels(w, h, this._scale ?? 1);
+        const renderer = this._ext.renderer;
+        const scale = this._scale ?? 1;
+        const px = renderer.backdropPixels(w, h, scale, this._zooming ? 'zoom' : true);
         const content = St.ImageContent.new_with_preferred_size(w, h);
         const cogl = global.stage.context.get_backend().get_cogl_context();
         content.set_bytes(cogl, new GLib.Bytes(px.data), Cogl.PixelFormat.RGBA_8888,
             px.width, px.height, px.stride);
         this._backdrop.set_content(content);
+
+        this._disc.visible = !!this._zooming;
+        if (this._zooming) {
+            // Drawn somewhat larger than its smallest size, so it stays
+            // smooth when the compositor scales it up.
+            const {cx, cy, R} = renderer.layout(w, h);
+            const d = renderer.discPixels(R, scale * Math.min(2, renderer.zoomMax()));
+            const dc = St.ImageContent.new_with_preferred_size(d.size, d.size);
+            dc.set_bytes(cogl, new GLib.Bytes(d.data), Cogl.PixelFormat.RGBA_8888,
+                d.width, d.height, d.stride);
+            this._disc.set_content(dc);
+            this._disc.set_size(d.size, d.size);
+            this._disc.set_position(cx - d.size / 2, cy - d.size / 2);
+        } else {
+            this._disc.set_content(null);
+        }
     }
 
     // --- off-screen globe rendering ----------------------------------------
@@ -246,11 +287,12 @@ class WorldInMotionLayer extends Clutter.Actor {
             scale = Math.max(1, this._globe.get_resource_scale());
         } catch {}
         this._scale = scale;
-        const px = Math.ceil(this._side * scale);
+        const pw = Math.ceil(this._side[0] * scale), ph = Math.ceil(this._side[1] * scale);
         const make = () => ({
-            lines: new Cairo.ImageSurface(Cairo.Format.ARGB32, px, px),
-            light: new Cairo.ImageSurface(Cairo.Format.ARGB32, px, px),
+            lines: new Cairo.ImageSurface(Cairo.Format.ARGB32, pw, ph),
+            light: new Cairo.ImageSurface(Cairo.Format.ARGB32, pw, ph),
             T: 0,
+            R: 0,
         });
         this._cancelJob();
         this._front = null;
@@ -273,12 +315,14 @@ class WorldInMotionLayer extends Clutter.Actor {
     _startJob(T, schedule = true) {
         const renderer = this._ext.renderer;
         const buf = this._back;
-        const side = this._side, R = this._R, lw = this._lw, sc = this._scale;
+        const side = this._side, lw = this._lw, sc = this._scale;
+        const R = this._R * renderer.zoom(T);
         const lc = new Cairo.Context(buf.lines);
         const gc = new Cairo.Context(buf.light);
         lc.scale(sc, sc);
         gc.scale(sc, sc);
         buf.T = T;
+        buf.R = R;
         this._job = (function* () {
             try {
                 yield* renderer.globeLinesSteps(lc, side, R, lw, T);
@@ -347,9 +391,34 @@ class WorldInMotionLayer extends Clutter.Actor {
             this._globe.set_translation(0, 0, 0);
             this._placeMarker(this._shownT);
         }
+        if (this._zooming) {
+            if (ms)
+                this._zoomTo(now, ms, now + this._ext.interval);
+            else
+                this._zoomTo(this._shownT, 0, this._shownT);
+        }
     }
 
-    _glideMode() {
+    // Zoom between redraws: scale the shown drawing (made at radius
+    // front.R) and the disc to the radius at time t, gliding to glideT.
+    _zoomTo(t, ms, glideT) {
+        const r = this._ext.renderer;
+        const drawnR = this._front?.R || this._R;
+        const z0 = r.zoom(t), z1 = r.zoom(glideT);
+        const set = (a, s0, s1) => {
+            // Only our own (scale) glides: sway's slide may be running too.
+            a.remove_transition('scale-x');
+            a.remove_transition('scale-y');
+            a.set_scale(s0, s0);
+            if (ms)
+                glideTo(a, ms, {scale_x: s1, scale_y: s1});
+        };
+        for (const a of [this._globe, this._light])
+            set(a, this._R * z0 / drawnR, this._R * z1 / drawnR);
+        set(this._disc, z0, z1);
+    }
+
+    _glideMode(t = Date.now() / 1000) {
         // Implicit transitions are skipped on unmapped actors (e.g. when the
         // layer is only visible through an overview clone) and when the user
         // turned animations off; then things simply step.
@@ -357,7 +426,7 @@ class WorldInMotionLayer extends Clutter.Actor {
             ? Math.round(this._ext.interval * 1000) : 0;
         // Sliding the drawn lines is a good stand-in for a small rotation
         // (sway), not for the fast rotation of spin.
-        return {ms, slide: ms > 0 && this._ext.renderer.options.motionStyle === 'sway'};
+        return {ms, slide: ms > 0 && this._ext.renderer.styleAt(t).style === 'sway'};
     }
 
     _placeMarker(t, glideMs = 0, glideT = t) {
@@ -390,7 +459,7 @@ class WorldInMotionLayer extends Clutter.Actor {
         if (!this._center || !this._front)
             return;
         const renderer = this._ext.renderer;
-        const {ms, slide} = glide ? this._glideMode() : {ms: 0, slide: false};
+        const {ms, slide} = glide ? this._glideMode(t) : {ms: 0, slide: false};
 
         // Target the drawing at the next tick, which is when it is needed.
         if (drawGlobe && !this._job && this._globeMoved(t + glide))
@@ -403,6 +472,8 @@ class WorldInMotionLayer extends Clutter.Actor {
             const b = renderer.centerShift(this._R, this._shownT, t + glide);
             glideTo(this._globe, ms, {translation_x: b.x, translation_y: b.y});
         }
+        if (this._zooming && ms && !stale)
+            this._zoomTo(t, ms, t + glide);
 
         for (const star of this._twinkles) {
             const s = star._star;
@@ -457,15 +528,17 @@ class WorldInMotionLayer extends Clutter.Actor {
     // sun has had time to move).
     _globeMoved(t) {
         const vc = this._ext.renderer.viewCenter(t);
+        const z = this._ext.renderer.zoom(t);
         const last = this._lastView;
         if (last) {
             const dLat = vc.lat - last.lat;
             const dLon = (vc.lon - last.lon) * Math.cos(vc.lat * Math.PI / 180);
-            const px = Math.hypot(dLat, dLon) * Math.PI / 180 * this._R;
-            if (px < MIN_MOVE_PX && t - last.t < SUN_REDRAW_SECONDS)
+            const px = Math.hypot(dLat, dLon) * Math.PI / 180 * this._R * z;
+            const dz = Math.abs(z - last.z) * this._R;
+            if (px < MIN_MOVE_PX && dz < MIN_MOVE_PX && t - last.t < SUN_REDRAW_SECONDS)
                 return false;
         }
-        this._lastView = {lat: vc.lat, lon: vc.lon, t};
+        this._lastView = {lat: vc.lat, lon: vc.lon, t, z};
         return true;
     }
 
