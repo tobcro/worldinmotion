@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- World in Motion: application icon (128x128, Adwaita style).
+     Coastlines: Natural Earth 1:110m land (public domain), simplified. -->
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="body" x1="0" y1="8" x2="0" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2b4573"/>
+      <stop offset="1" stop-color="#15233f"/>
+    </linearGradient>
+    <linearGradient id="lip" x1="0" y1="64" x2="0" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#101b36"/>
+      <stop offset="1" stop-color="#080e1f"/>
+    </linearGradient>
+    <radialGradient id="glare" cx="46" cy="40" r="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8fd0ff" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#8fd0ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="night" x1="74" y1="0" x2="114" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#040915" stop-opacity="0"/>
+      <stop offset="1" stop-color="#040915" stop-opacity="0.62"/>
+    </linearGradient>
+    <clipPath id="disc">
+      <circle cx="64" cy="60" r="51"/>
+    </clipPath>
+  </defs>
+
+  <!-- depth: the darker lip under the disc -->
+  <circle cx="64" cy="64" r="52" fill="url(#lip)"/>
+
+  <!-- the globe -->
+  <circle cx="64" cy="60" r="52" fill="url(#body)"/>
+  <g clip-path="url(#disc)" fill="none" stroke="#8fd0ff" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="0" width="128" height="128" fill="url(#glare)" stroke="none"/>
+    <!-- grid -->
+    <g stroke-width="1.5" stroke-opacity="0.22">
+      <line x1="64" y1="8" x2="64" y2="112"/>
+      <ellipse cx="64" cy="60" rx="30" ry="52"/>
+      <line x1="12" y1="60" x2="116" y2="60"/>
+      <path d="M 17 36 Q 64 47 111 36"/>
+      <path d="M 17 84 Q 64 95 111 84"/>
+    </g>
+    <!-- coastlines -->
+    <path stroke-width="1.75" stroke-opacity="0.95" d="M 98.4 89.3 L 94.9 95.8 L 92.5 97.5 L 94.5 92.7 L 98.4 89.3 M 18.1 46.6 L 17.8 51.0 L 18.1 46.6 M 38.1 17.5 L 41.0 15.8 L 38.1 17.5 M 36.3 37.1 L 34.9 40.6 L 33.6 38.1 L 36.3 37.1 M 57.7 44.8 L 56.0 44.9 L 58.2 42.4 L 57.7 44.8 M 60.4 39.8 L 62.1 45.9 L 58.3 46.8 L 59.9 43.6 L 58.7 41.1 L 60.4 39.8 M 57.3 33.2 L 56.6 34.7 L 53.8 34.3 L 54.3 32.6 L 57.3 33.2 M 46.6 20.7 L 44.6 21.8 L 46.6 22.0 L 44.6 23.0 L 38.6 22.4 L 32.8 29.7 L 41.2 25.4 L 38.9 29.7 L 40.8 29.4 L 37.3 36.3 L 35.0 36.3 L 33.7 34.4 L 30.8 34.8 L 33.3 35.4 L 31.6 37.4 L 32.5 39.1 L 29.9 38.8 L 31.1 38.0 L 29.1 37.0 L 24.7 38.8 L 25.7 37.5 L 23.9 39.9 L 21.4 40.2 L 18.9 44.6 L 20.8 35.5 L 16.0 46.9 L 14.7 55.0 L 15.1 57.9 L 16.5 57.8 L 15.9 60.1 L 16.8 58.7 L 23.8 77.9 L 32.3 87.1 L 30.4 89.5 L 30.7 93.8 L 27.8 93.2 L 28.7 95.4 M 14.3 64.8 L 14.8 52.6 L 16.7 43.9 M 57.6 10.4 L 61.2 11.6 L 52.8 13.7 L 47.8 16.6 L 45.1 20.1 L 48.7 19.5 L 46.6 20.7 M 51.3 16.7 L 46.7 18.7 L 48.8 16.5 L 51.3 16.7 M 49.5 20.6 L 45.9 26.8 L 44.3 27.2 L 44.7 25.9 L 41.7 28.2 L 42.7 24.4 L 45.1 24.6 L 47.3 20.8 L 49.5 20.6 M 77.1 27.1 L 75.2 27.1 L 74.1 23.0 L 77.1 27.1 M 53.0 19.0 L 50.6 21.0 L 53.0 19.0 M 75.0 18.8 L 77.6 18.1 L 76.0 16.4 L 77.3 15.7 L 71.2 12.5 L 65.6 11.5 L 66.3 10.5 L 76.1 11.5 M 78.5 12.2 L 72.1 11.3 L 90.3 17.5 M 113.4 52.4 L 112.0 47.4 L 112.0 49.1 L 110.0 45.8 L 111.2 62.8 L 107.1 55.2 L 106.5 56.5 L 103.6 54.8 L 101.8 57.0 L 97.4 58.5 L 93.9 57.1 L 97.3 61.3 L 99.0 57.8 L 101.8 59.7 L 100.5 65.8 L 94.4 72.9 L 93.2 69.9 L 85.7 61.5 L 85.4 63.2 L 84.0 61.7 L 91.1 71.6 L 95.0 74.5 L 99.2 70.9 L 99.0 74.3 L 91.6 87.9 L 91.6 93.9 L 82.1 103.4 L 73.6 106.1 L 69.6 99.8 L 71.4 95.5 L 67.3 89.4 L 67.8 85.9 L 63.4 84.0 L 52.8 84.8 L 48.7 81.5 L 45.4 75.2 L 46.6 69.4 L 56.3 58.9 L 58.9 59.7 L 68.2 58.0 L 67.9 61.0 L 74.5 63.4 L 76.0 60.9 L 81.4 61.5 L 84.9 60.2 L 84.8 55.2 L 79.4 56.8 L 77.9 54.6 L 81.7 51.3 L 86.3 50.1 L 82.5 48.1 L 83.0 46.0 L 81.3 49.3 L 78.9 48.0 L 78.2 51.8 L 79.2 52.9 L 75.6 54.4 L 76.5 57.6 L 68.9 50.5 L 68.7 51.9 L 72.9 54.9 L 71.8 54.8 L 71.6 57.0 L 66.4 51.8 L 62.8 53.0 L 59.0 58.4 L 54.4 57.7 L 54.9 52.4 L 59.6 52.5 L 60.3 50.3 L 58.5 47.9 L 60.2 48.1 L 65.6 44.1 L 65.7 41.2 L 66.6 40.6 L 66.5 43.2 L 68.7 43.7 L 71.4 42.8 L 71.7 40.3 L 72.9 40.4 L 72.1 38.8 L 74.2 37.6 L 70.9 37.7 L 70.6 33.6 L 69.1 36.4 L 69.3 41.7 L 67.9 42.4 L 66.4 39.2 L 64.3 40.0 L 64.0 37.3 L 68.2 31.1 L 70.3 29.7 L 74.9 30.8 L 75.5 32.0 L 73.4 32.4 L 75.7 34.0 L 76.7 31.6 L 75.4 30.1 L 77.1 30.9 L 77.6 28.6 L 79.1 28.0 L 78.2 27.1 L 80.7 26.8 L 77.2 24.4 L 82.7 27.0 L 77.8 23.8 L 79.3 24.2 L 79.2 23.2 L 75.0 18.8 M 58.2 20.3 L 52.1 20.8 L 52.3 19.7 L 57.0 19.0 L 58.2 20.3 M 61.0 22.0 L 59.9 22.6 L 61.8 23.7 L 56.5 28.5 L 56.5 29.8 L 55.2 29.7 L 56.2 30.1 L 49.4 31.2 L 44.9 33.8 L 45.5 30.3 L 50.1 26.7 L 53.1 21.6 L 61.0 22.0"/>
+    <!-- night side -->
+    <rect x="0" y="0" width="128" height="128" fill="url(#night)" stroke="none"/>
+  </g>
+  <!-- atmosphere rim -->
+  <circle cx="64" cy="60" r="53.5" fill="none" stroke="#8fd0ff" stroke-width="4" stroke-opacity="0.15"/>
+  <circle cx="64" cy="60" r="51.5" fill="none" stroke="#8fd0ff" stroke-width="2.5" stroke-opacity="0.9"/>
+
+  <!-- location marker with its pulse -->
+  <circle cx="65.8" cy="50.4" r="13" fill="none" stroke="#ffb04a" stroke-width="3" stroke-opacity="0.55"/>
+  <circle cx="65.8" cy="50.4" r="6" fill="#ffb04a"/>
+  <circle cx="65.8" cy="50.4" r="2.4" fill="#fff4e0"/>
+</svg>
